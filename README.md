@@ -17,16 +17,16 @@ Solo project: designed and built by one person (aa9800).
 
 ## Screenshots
 
-All screenshots show the app running locally with the author's own coursework from `assignments/` (11 entries); nothing is mocked.
+All screenshots show the app running locally on the author's own coursework in `assignments/` (11 entries). Thumbnails are each entry's saved result images, so some show a circuit simulator or the example data of that assignment.
 
 ![Assignment list with thumbnails, tags, search box and subject filter](docs/screenshots/01-list.png)
-*List page: all 11 entries as cards with thumbnail, subject, date and tags.*
+*List page: the entry count (11) and the first cards with thumbnail, subject, date and tags. Entries without a result image show NO IMAGE.*
 
 ![Search combined with the subject filter](docs/screenshots/02-search-filter.png)
 *Search for a keyword combined with the subject filter "Python"; the list narrows to 2 entries.*
 
 ![Assignment detail page with run result and code](docs/screenshots/03-detail.png)
-*Detail page of a Next.js + FastAPI mini shopping cart assignment: run result text and image, then the code blocks with syntax highlighting.*
+*Detail page of a Next.js + FastAPI mini shopping cart assignment: the recorded run result text, the saved result image, then the code blocks with syntax highlighting.*
 
 ![Empty upload form](docs/screenshots/04-upload-form.png)
 *Upload form, opened but not submitted (title, subject, date, tags, description, code, results). The AI auto-fill buttons are shown but need an API key.*
@@ -36,7 +36,7 @@ All screenshots show the app running locally with the author's own coursework fr
 
 ## Quick start
 
-Requires Node.js. Run the backend and the frontend in two terminals.
+Requires Node.js 22.12 or newer (Puppeteer in the backend needs it). Run the backend and the frontend in two terminals.
 ```bash
 cd backend
 npm install
@@ -49,7 +49,7 @@ npm run dev
 ```
 Open http://localhost:5173. The API runs on port 4000 (`PORT` env var changes it; if you do, start the frontend with `API_PORT` set to the same value so the dev proxy follows).
 
-Warning: saving, editing or deleting an entry runs `git add`, `git commit` and `git push` in the repository that contains `assignments/`, using your local git credentials. Browsing the list, search and detail pages changes nothing. To try saving safely, use your own clone or a fresh repository with its own remote.
+Warning: saving, editing or deleting an entry runs `git add -A`, `git commit` and `git push` at the root of the repository that contains `assignments/`, using your local git credentials. `git add -A` stages every change in that repository, not only the entry. Browsing the list, search and detail pages changes nothing. To try saving safely, use your own clone or a fresh repository with its own remote.
 
 Optional setup (AI auto-fill key, GitHub sync) is described in the Korean section below. `npm install` in `backend/` also downloads Chromium for Puppeteer (roughly 150-300 MB).
 
@@ -131,22 +131,17 @@ GitHub 토큰이나 인증 정보는 프론트엔드에 노출하지 않는다. 
 
 ```
 assignments/
-├── python/
-│   ├── 01-lotto/
-│   │   ├── meta.json      # 앱이 읽는 구조화된 데이터
-│   │   ├── README.md      # GitHub에서 보기 좋은 사람용 요약 (자동 생성)
-│   │   ├── code/
-│   │   ├── images/
-│   │   └── attachments/
-│   ├── 02-vending-machine/
-│   └── 03-369/
-├── html-css/
-├── javascript/
-└── etc/
+├── 01-someday-react와-typescript-기반-개인-버킷리스트-아카이브/
+│   ├── meta.json      # 앱이 읽는 구조화된 데이터
+│   ├── README.md      # GitHub에서 보기 좋은 사람용 요약 (자동 생성)
+│   ├── code/
+│   ├── images/
+│   └── attachments/
+├── 02-웹-퍼블리싱-기초-및-문서-자동화-검증-스크립트-모음/
+└── ...
 ```
 
-과목 폴더명은 사용자가 입력한 "과목"을 슬러그로 변환해 만들고, 과제 폴더명은
-해당 과목 안에서의 순번(`01-`, `02-`...) + 제목 슬러그로 만든다.
+과제 폴더는 `assignments/` 바로 아래에 만들고, 이름은 전체 과제 공통 순번(`01-`, `02-`...)과 제목 슬러그로 정한다. 과목은 폴더가 아니라 `meta.json`의 값으로 저장한다.
 
 ---
 
@@ -225,7 +220,7 @@ cp .env.example .env
 **무료로** 발급받은 Gemini API 키를 붙여넣는다 (권장 방법). 이 값은 웹 화면
 어디에도 입력하지 않고 로컬 파일로만 관리하며, `.env`는 `.gitignore`에
 포함돼 있어 git에 커밋되지 않는다. 설정하지 않아도 나머지 기능은 그대로
-동작하고, 자동 채우기 버튼만 비활성화된다.
+동작한다. 자동 채우기 버튼은 그대로 보이며, 키 없이 누르면 백엔드가 설정 오류를 돌려준다.
 
 (대안: `ANTHROPIC_API_KEY`를 대신 채우면 Claude API로 동작하지만, 이건
 Anthropic Console의 종량제 크레딧이 필요하다 — claude.ai 구독과는 별개 과금.)

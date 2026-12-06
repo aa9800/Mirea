@@ -71,7 +71,7 @@ function redactCredentials(remoteUrl) {
 async function buildGithubUrl(meta, repoRoot) {
   const { remoteUrl, branch } = await getRemoteInfo(repoRoot);
   if (!remoteUrl || !branch) return null;
-  const repoHttps = toHttpsRepoUrl(remoteUrl);
+  const repoHttps = toHttpsRepoUrl(redactCredentials(remoteUrl));
   return `${repoHttps}/tree/${branch}/assignments/${meta.leaf}`;
 }
 
