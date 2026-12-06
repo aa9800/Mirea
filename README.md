@@ -11,21 +11,47 @@ Study Archive is a personal web app for uploading and organizing coursework so i
 - Optional "auto-fill with AI" (Gemini API by default, Claude API as an alternative) that drafts form fields; the user must review and save.
 - Dev-server screenshot: enter a project folder path and the app runs it and captures the screen as a result image.
 
-**Tech stack** — React, Vite, TypeScript, Tailwind CSS, Node.js, Express, local file system (`assignments/` with `meta.json`), Git and GitHub, Puppeteer.
+**Tech stack**: React, Vite, TypeScript, Tailwind CSS, Node.js, Express, local file system (`assignments/` with `meta.json`), Git and GitHub, Puppeteer.
 
-**Quick start**
+Solo project: designed and built by one person (aa9800).
+
+## Screenshots
+
+All screenshots show the app running locally with the author's own coursework from `assignments/` (11 entries); nothing is mocked.
+
+![Assignment list with thumbnails, tags, search box and subject filter](docs/screenshots/01-list.png)
+*List page: all 11 entries as cards with thumbnail, subject, date and tags.*
+
+![Search combined with the subject filter](docs/screenshots/02-search-filter.png)
+*Search for a keyword combined with the subject filter "Python"; the list narrows to 2 entries.*
+
+![Assignment detail page with run result and code](docs/screenshots/03-detail.png)
+*Detail page of a Next.js + FastAPI mini shopping cart assignment: run result text and image, then the code blocks with syntax highlighting.*
+
+![Empty upload form](docs/screenshots/04-upload-form.png)
+*Upload form, opened but not submitted (title, subject, date, tags, description, code, results). The AI auto-fill buttons are shown but need an API key.*
+
+![Mobile list at 390x844](docs/screenshots/05-mobile-list.png)
+*List page in a 390x844 mobile viewport.*
+
+## Quick start
+
+Requires Node.js. Run the backend and the frontend in two terminals.
 ```bash
 cd backend
 npm install
 npm start
 ```
-Then, in a new terminal:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:5173 (the API runs on port 4000). The optional AI feature and GitHub sync need extra setup; see the Korean setup section below.
+Open http://localhost:5173. The API runs on port 4000 (`PORT` env var changes it; if you do, start the frontend with `API_PORT` set to the same value so the dev proxy follows).
+
+Warning: saving, editing or deleting an entry runs `git add`, `git commit` and `git push` in the repository that contains `assignments/`, using your local git credentials. Browsing the list, search and detail pages changes nothing. To try saving safely, use your own clone or a fresh repository with its own remote.
+
+Optional setup (AI auto-fill key, GitHub sync) is described in the Korean section below. `npm install` in `backend/` also downloads Chromium for Puppeteer (roughly 150-300 MB).
 
 _한국어 설명은 아래에 있습니다._
 
@@ -42,7 +68,7 @@ Study Archive는 내가 만든 학습 과제물을 계속 업로드하고,
 또한 과제를 저장할 때 GitHub 저장소에도 자동으로 업로드하여
 학습 결과물을 지속적으로 백업하고 기록한다.
 
-**📚 [지금까지의 과제 목록 보기](./assignments/)** — 과목별로 정리된 전체 목록이며,
+**[지금까지의 과제 목록 보기](./assignments/)** — 과목별로 정리된 전체 목록이며,
 과제를 저장/삭제할 때마다 자동으로 최신 상태로 갱신된다.
 
 ---
@@ -185,7 +211,8 @@ git push -u origin main
 ```
 
 이 단계를 건너뛰면 과제 등록/수정/삭제는 정상 동작하지만, GitHub 동기화는
-계속 "실패"로 표시된다.
+계속 "실패"로 표시된다. 반대로 이미 원격 저장소가 연결된 폴더에서 실행하면
+저장할 때마다 실제로 `push`되므로 주의한다.
 
 ### 0-1. (선택) "AI로 자동 채우기"를 쓰려면
 
@@ -211,7 +238,7 @@ npm install
 npm start
 ```
 
-`http://localhost:4000` 에서 API 서버가 실행된다.
+`http://localhost:4000` 에서 API 서버가 실행된다. 포트는 `PORT` 환경변수로 바꿀 수 있다.
 
 (참고: `npm install`이 헤드리스 브라우저(Puppeteer, "개발 서버 스크린샷" 기능용)의
 Chromium까지 같이 받아서 150~300MB 정도로 좀 크고 시간이 걸릴 수 있다.)
@@ -225,4 +252,5 @@ npm run dev
 ```
 
 `http://localhost:5173` 접속. `/api`, `/files`(업로드된 이미지/코드/첨부파일) 요청은
-자동으로 백엔드(4000번 포트)로 프록시된다.
+자동으로 백엔드(4000번 포트)로 프록시된다. 백엔드 포트를 바꿨다면 `API_PORT`를
+같은 값으로 지정해 프론트엔드를 실행한다 (예: `API_PORT=4011 npm run dev`).
