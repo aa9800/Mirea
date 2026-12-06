@@ -1,5 +1,35 @@
 # Study Archive
 
+## English summary
+
+Study Archive is a personal web app for uploading and organizing coursework so it can be reviewed later. For each assignment it keeps the problem, code, run results, images, attachments and lessons learned in one place, and on save it also commits and pushes the assignment to a GitHub repository as a running backup.
+
+**Key features**
+- Assignment upload with title, subject, description, code, run result, images, attachments, tags, lessons learned and difficulties.
+- List, detail view, search (title, description, tag, subject filter), favorites, edit and delete.
+- Automatic GitHub upload on save (`git add`, `commit`, `push`) using the already authenticated local git CLI; no token is exposed to the frontend.
+- Optional "auto-fill with AI" (Gemini API by default, Claude API as an alternative) that drafts form fields; the user must review and save.
+- Dev-server screenshot: enter a project folder path and the app runs it and captures the screen as a result image.
+
+**Tech stack** — React, Vite, TypeScript, Tailwind CSS, Node.js, Express, local file system (`assignments/` with `meta.json`), Git and GitHub, Puppeteer.
+
+**Quick start**
+```bash
+cd backend
+npm install
+npm start
+```
+Then, in a new terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173 (the API runs on port 4000). The optional AI feature and GitHub sync need extra setup; see the Korean setup section below.
+
+_한국어 설명은 아래에 있습니다._
+
+
 ## 1. 프로젝트 개요
 
 Study Archive는 내가 만든 학습 과제물을 계속 업로드하고,
