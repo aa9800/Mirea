@@ -12,13 +12,13 @@ A personal web app for archiving coursework—problems, code, run results, image
 
 ## Overview & Key Features
 
-Study Archive stores personal study assignments on the local file system (`assignments/`) by default. When a local Git repository and remote are configured and there are staged changes, it also automatically commits and pushes updates to GitHub on save, edit, or delete (if there are no staged changes, commit and push are skipped).
+Study Archive stores personal study assignments on the local file system (`assignments/`) by default. Inside a detected Git repository, saving, editing, or deleting stages all changes at the repository root (`git add -A`), checks for staged changes, and—if any exist—attempts `git commit` and `git push` regardless of whether a remote is configured (if nothing changed, commit and push are skipped).
 
 - **Assignment management**: Upload, edit, delete, and favorite entries with title, subject, date, description, multi-block code (syntax highlighted), run results (text + images), attachments, tags, lessons learned, and difficulties.
 - **Search & discovery**: Dashboard summary (total count, per-subject breakdown linking to filtered lists, quick link to create a new entry), list and detail views with keyword search (title, description, tags), subject filtering, thumbnails, and related assignment recommendations.
-- **Automatic GitHub backup**: Runs `git add`, `commit`, and `push` via the already-authenticated local `git` CLI when a Git repository is available and staged changes exist; no GitHub token is exposed to the frontend.
-- **Optional AI auto-fill**: In folder mode, the browser filters out excluded directories/lockfiles (with a file-count limit), categorizes files, and extracts Jupyter notebook output images locally; selected text is then sent to the Gemini API (default) or Claude API to draft form fields. Always produces a draft that the user must review and save.
-- **Dev-server screenshot**: Given a local project folder path, launches the project and captures its screen via Puppeteer as a run-result image.
+- **Automatic GitHub backup**: Inside a detected Git repository, stages all changes (`git add -A`), checks for changes, and attempts `git commit` and `git push` via the local `git` CLI (skipping commit/push if nothing changed); no GitHub token is exposed to the frontend.
+- **Optional AI auto-fill**: In folder mode, the browser skips excluded directories and lockfiles, picks up to 150 files, categorizes them, extracts Jupyter notebook output images locally, and sends text from code, notebook, and text files under 300 KB (including `.env`) to the Gemini API (default) or Claude API to draft form fields. Because `.env` is included as a text candidate, part of a selected folder's `.env` file may be sent to the external AI service. Always produces a draft that the user must review and save.
+- **Dev-server screenshot**: Supports projects with a `dev` or `start` script in `package.json` and static HTML projects. Given a local project folder path, it captures screens via Puppeteer as run-result images; during folder analysis, if `package.json` or `.html` is detected, it also uploads the files to the backend and attempts capture automatically without clicking the screenshot button or saving, which may run `npm install` and the project's `dev`/`start` script.
 
 **Role**: Solo project — designed and built by one person (`aa9800`).
 
@@ -29,7 +29,7 @@ Study Archive stores personal study assignments on the local file system (`assig
 All screenshots show the app running locally on the author's own coursework in [`assignments/`](./assignments/) (11 entries). Thumbnails are each entry's saved result images, so some show a circuit simulator or the example data of that assignment.
 
 ![Assignment list with thumbnails, tags, search box and subject filter](docs/screenshots/01-list.png)
-*List page: entry count (11) and cards with thumbnail, subject, date, and tags. Entries without a result image show `NO IMAGE`.*
+*List page: entry count (11) and cards with thumbnail, subject, title, date, and tags. Entries without a result image show `NO IMAGE`.*
 
 | Search & Subject Filter | Assignment Detail View |
 | :---: | :---: |
@@ -77,17 +77,18 @@ npm run dev
 
 Open `http://localhost:5173`. Requests to `/api` and `/files` are proxied to the backend on port `4000`. If you change the backend port with `PORT`, start the frontend with `API_PORT` set to the same value (e.g., `API_PORT=4011 npm run dev`).
 
-> Optional configuration for GitHub auto-push (local Git remote and credentials) and AI auto-fill (`backend/.env` based on [`backend/.env.example`](./backend/.env.example)) is detailed in the [Korean setup section](#5-실행-방법) below.
+> [!WARNING]
+> **Git auto-push on save (`git add -A`)**: Inside any detected Git repository (even if you skip the optional Git setup or have no remote configured), saving, editing, or deleting stages **all** changes at the repository root (`git add -A`), checks for changes, and attempts `git commit` and `git push`. Use a separate clone or isolated repository when testing saves. Optional setup for GitHub auto-push and AI auto-fill (`backend/.env` based on [`backend/.env.example`](./backend/.env.example)) is detailed in the [Korean setup section](#5-실행-방법) below.
 
 ---
 
 ## Limitations & Caveats
 
 > [!WARNING]
-> **Git auto-push behavior (`git add -A`)**: Saving, editing, or deleting an entry locates the enclosing Git repository root (`git rev-parse --show-toplevel`) and runs `git add -A`, `git commit`, and `git push` there using your local git credentials (skipping commit/push if there are no staged changes). `git add -A` stages **every** change in that repository, not only the assignment entry. Even if you skip Git initialization, running inside an already-connected Git repository will still push on save. Browsing the list, search, and detail pages changes nothing. To test saving safely, use a separate clone or an isolated new Git repository with its own remote.
+> **Git auto-push behavior (`git add -A`)**: Saving, editing, or deleting an entry locates the enclosing Git repository root (`git rev-parse --show-toplevel`) and—regardless of whether a remote is configured—first stages all changes (`git add -A`), checks for staged changes, and then attempts `git commit` and `git push` using your local git credentials (skipping commit/push if nothing changed). `git add -A` stages **every** change in that repository, not only the assignment entry. Even if you skip Git initialization, running inside an already-connected Git repository will still push on save. Browsing the list, search, and detail pages changes nothing. To test saving safely, use a separate clone or an isolated new Git repository with its own remote.
 
 - **Puppeteer download size**: `npm install` in `backend/` downloads Chromium for Puppeteer (roughly 150–300 MB).
-- **AI auto-fill credentials**: The backend checks for `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or a local Anthropic auth profile. Without any of these configured, the AI buttons still appear in the form; clicking "AI auto-fill" on an empty form prompts for code/file input first, and submitting content to the backend returns a configuration error. All AI outputs are drafts only and require manual review and saving.
+- **AI auto-fill credentials**: The backend checks for `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or a local Anthropic auth profile (profile detection only checks whether files exist in the credentials directory; standalone API authentication with the profile alone is unverified). Without any of these configured, the AI buttons still appear in the form; clicking "AI auto-fill" on an empty form prompts for code/file input first, and submitting content to the backend returns a configuration error. All AI outputs are drafts only and require manual review and saving.
 - **Not implemented (design only)**: While the dashboard already shows total assignment count and per-subject counts/ratios, extended statistics (per-tag/monthly counts, favorite ratio, `/api/stats` charts), version history, random review, per-subject learning logs, and code change history are documented in [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) as future ideas only.
 
 ---
@@ -106,11 +107,11 @@ Study Archive는 학습 과제물을 계속 업로드하고, 나중에 다시 �
 | 영역 | 주요 내용 |
 | :--- | :--- |
 | **과제 업로드** | 제목, 과목, 작성일, 과제 설명, 코드(여러 코드 블록 지원), 실행 결과(텍스트·이미지), 문제 이미지, 첨부파일, 태그, 배운 점, 어려웠던 점 (등록 시 대표 이미지는 서버가 자동 결정) |
-| **메인(대시보드) 및 탐색** | 메인에서 새 과제 등록 이동, 전체 과제 수 및 과목별 수·비율 요약(과목 클릭 시 해당 과목으로 필터링된 목록 이동), 최근 과제·전체 과제 보기, 태그·대표 이미지 썸네일·즐겨찾기 표시, 제목·설명·태그 검색 및 과목 필터, 관련 과제 추천 |
+| **메인(대시보드) 및 탐색** | 메인에서 새 과제 등록 이동, 전체 과제 수 및 과목별 수·비율 요약(과목 클릭 시 해당 과목으로 필터링된 목록 이동), 최근 과제·전체 과제 보기, 카드에 제목·태그·대표 이미지 썸네일·즐겨찾기 표시, 제목·설명·태그 검색 및 과목 필터, 관련 과제 추천 |
 | **과제 상세** | 문제 설명, 실행 결과(텍스트·이미지), 문법 강조 코드 블록, 이미지, 첨부파일, 배운 점·어려웠던 점, GitHub 링크 및 마지막 업로드 시간 |
-| **편집 및 관리** | 기존 과제 수정·삭제, 기존 이미지 중 대표 이미지 지정, 즐겨찾기 저장 |
-| **AI 자동 채우기 (선택)** | 코드·파일 붙여넣기 또는 폴더 선택 시 제목·과목·태그·설명·배운 점·어려웠던 점·실행 결과 초안 제안(폴더 선택 시 브라우저에서 제외 규칙·파일 수 제한을 적용해 코드·이미지·첨부파일을 분류하고 Jupyter Notebook 출력 이미지를 추출한 뒤 선별된 텍스트만 AI에 전송). 항상 초안이며 사용자가 확인 후 저장해야 반영 |
-| **개발 서버 스크린샷** | 로컬 프로젝트 폴더 경로를 입력하면 직접 실행해 화면을 캡처하고 실행 결과 이미지로 추가 |
+| **편집 및 관리** | 기존 과제 수정·삭제, 기존 일반 이미지 중 대표 이미지 수동 지정(실행 결과 이미지가 없는 과제에만 적용되며, 실행 결과 이미지가 있으면 첫 번째 결과 이미지가 항상 우선), 즐겨찾기 저장 |
+| **AI 자동 채우기 (선택)** | 코드·파일 붙여넣기 또는 폴더 선택 시 제목·과목·태그·설명·배운 점·어려웠던 점·실행 결과 초안 제안. 폴더 선택 시 제외 폴더·락파일을 건너뛰고 최대 150개 파일을 분류하며, Jupyter Notebook 출력 이미지를 로컬에서 추출한 뒤 300KB 미만 코드·노트북·문서 텍스트(`.md`, `.txt`, `.env` 등)를 외부 AI에 전송(선택한 폴더 안의 `.env` 내용 일부도 전송될 수 있음). 항상 초안이며 사용자가 확인 후 저장해야 반영 |
+| **개발 서버 스크린샷** | `package.json`의 `dev`·`start` 스크립트가 있는 프로젝트와 정적 HTML 프로젝트를 지원. 로컬 경로를 입력하면 실행해 화면을 캡처하며, 폴더 분석 시 `package.json`이나 `.html`이 감지되면 촬영 버튼이나 과제 저장 없이 백엔드에 파일을 보내 자동 촬영을 시도(이 과정에서 `npm install`과 `dev`·`start` 스크립트가 실행될 수 있음) |
 
 ### 3. GitHub 자동 업로드 및 폴더 구조
 
@@ -118,7 +119,7 @@ Study Archive는 학습 과제물을 계속 업로드하고, 나중에 다시 �
 
 1. `assignments/` 아래에 과제 데이터(`meta.json`), 코드, 이미지, 첨부파일 저장
 2. GitHub에서 읽기 좋은 과제별 `README.md` 자동 생성·갱신
-3. Git 저장소가 연결되어 있고 스테이징된 변경이 있으면 `git add` → `git commit` → `git push` 실행 후 성공·실패 결과를 웹 화면에 표시(변경이 없으면 커밋·푸시 생략)
+3. 감지된 Git 저장소 루트에서 원격 연결 여부와 관계없이 먼저 전체 변경을 스테이징(`git add -A`) → 변경 사항 확인 → 변경이 있으면 로컬 커밋(`git commit`)과 푸시(`git push`)를 시도하고 성공·실패 결과를 웹 화면에 표시(변경이 없으면 커밋·푸시 생략)
 
 ```text
 assignments/
@@ -195,10 +196,10 @@ cp .env.example .env
 
 `backend/.env` 파일의 `GEMINI_API_KEY=`에 [Google AI Studio](https://aistudio.google.com/apikey)에서 무료로 발급받은 키를 입력합니다(권장). API 키는 웹 화면 어디에도 입력하지 않고 로컬 `backend/.env` 파일로만 관리하며, `.env`는 `.gitignore`에 포함되어 커밋되지 않습니다.
 
-- 대안으로 `ANTHROPIC_API_KEY`(또는 `ANTHROPIC_AUTH_TOKEN`, 로컬 Anthropic 인증 프로필)를 설정하면 Claude API로 동작하지만, Anthropic Console의 종량제 크레딧이 필요합니다(`claude.ai` 구독과 별개 과금).
+- 대안으로 `ANTHROPIC_API_KEY` 또는 `ANTHROPIC_AUTH_TOKEN`을 설정하면 Claude API 경로를 사용합니다(Anthropic Console의 종량제 크레딧 필요, `claude.ai` 구독과 별개 과금). 로컬 Anthropic 인증 프로필은 인증 디렉터리 파일 존재 여부로 설정 감지에 포함되지만, 프로필 단독으로 실제 API 인증이 성공하는지는 미검증 상태입니다.
 - 인증 정보를 설정하지 않아도 나머지 기능은 정상 동작합니다. 빈 양식에서 자동 채우기 버튼을 누르면 먼저 코드나 파일 입력 안내가 표시되며, 입력 후 백엔드 분석을 호출할 때 설정 오류가 반환됩니다.
 
 ### 6. 한계 및 주의사항
 
-- **`git add -A` 주의**: 과제를 저장·수정·삭제할 때 백엔드가 `assignments/`를 포함하는 기존 Git 저장소 루트(`git rev-parse --show-toplevel`)를 찾아 그 위치에서 `git add -A`, `git commit`, `git push`를 실행합니다(스테이징된 변경이 없으면 커밋과 푸시를 건너뜁니다). 해당 과제뿐 아니라 저장소의 모든 변경 사항이 함께 스테이징·푸시되므로, 저장 기능을 시험할 때는 원격만 새로 연결하는 것이 아니라 별도 클론이나 독립된 새 Git 저장소(별도 원격 포함)를 사용하세요. 목록·검색·상세 조회는 아무것도 변경하지 않습니다.
+- **`git add -A` 주의**: 과제를 저장·수정·삭제할 때 백엔드가 `assignments/`를 포함하는 기존 Git 저장소 루트(`git rev-parse --show-toplevel`)를 찾아 원격 연결 여부와 관계없이 먼저 전체 변경을 스테이징(`git add -A`)하고, 변경 사항을 확인한 뒤 변경이 있으면 로컬 커밋(`git commit`)과 푸시(`git push`)를 시도합니다(변경이 없으면 커밋·푸시 생략). 해당 과제뿐 아니라 저장소의 모든 변경 사항이 함께 스테이징·푸시되므로, 저장 기능을 시험할 때는 원격만 새로 연결하는 것이 아니라 별도 클론이나 독립된 새 Git 저장소(별도 원격 포함)를 사용하세요. 목록·검색·상세 조회는 아무것도 변경하지 않습니다.
 - **미구현 확장 항목(설계만)**: 대시보드에 전체 과제 수와 과목별 수·비율 요약은 구현되어 있으나, 태그별·월별 등록 수와 즐겨찾기 비율 등을 포함한 확장 학습 통계 대시보드(`/api/stats` 등), 과제 버전 기록, 랜덤 복습, 과목별 학습 기록, 코드 변경 이력은 이번 구현 범위에 포함되지 않았습니다. 자세한 설계 방향은 [`PROJECT_PLAN.md`](./PROJECT_PLAN.md)를 참고하세요.
