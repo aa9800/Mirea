@@ -5,11 +5,14 @@
 // (.env.example처럼 예시임이 이름에 드러난 파일은 공유용이므로 그대로 둔다.)
 
 const EXAMPLE_SUFFIX = /\.(example|sample|template|dist)$/i;
-const ENV_FILE = /(^\.env(\..+)?$)|(\.env$)|(^\.envrc$)/i;
+const ENV_FILE = /(^\.env(\..+)?$)|(\.env(\.(local|dev|development|prod|production|stage|staging|test|bak))?$)|(^\.envrc$)/i;
+const TYPE_DECL = /\.d\.ts$/i; // .env.d.ts 같은 타입 선언은 코드 파일
 const SECRET_EXT = /\.(pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx|ovpn|tfvars)$/i;
 const SECRET_NAME_PATTERNS = [
-  /^id_(rsa|dsa|ecdsa|ed25519)(_.+)?$/i, // SSH 개인 키(.pub 공개 키는 해당 없음)
-  /^secrets?\.(json|ya?ml|toml)$/i,
+  /^id_(rsa|dsa|ecdsa|ed25519)([_-].+)?$/i, // SSH 개인 키(.pub 공개 키는 isSecretFile 에서 먼저 제외)
+  /^secrets?\.(json|ya?ml|toml|ini|properties)$/i,
+  /^kubeconfig(\.ya?ml)?$/i,
+  /^token\.(json|pickle)$/i,
   /^terraform\.tfstate(\..+)?$/i,
   /^client_secret.*\.json$/i,
   /firebase-adminsdk.*\.json$/i,
@@ -26,6 +29,10 @@ const SECRET_NAMES = new Set([
   '.htpasswd',
   '.my.cnf',
   '.git-credentials',
+  '.dev.vars',
+  '.yarnrc',
+  '.yarnrc.yml',
+  'auth.json',
 ]);
 // 이 폴더 아래 파일은 이름과 관계없이 자격 증명으로 본다(.pub 공개 키 제외).
 const SECRET_DIRS = new Set(['.ssh', '.aws', '.kube', '.gnupg', '.docker']);
@@ -33,8 +40,10 @@ const SECRET_DIRS = new Set(['.ssh', '.aws', '.kube', '.gnupg', '.docker']);
 export function isSecretFile(path: string): boolean {
   const parts = path.split(/[/\\]/).filter(Boolean);
   const name = (parts[parts.length - 1] ?? '').toLowerCase();
-  if (EXAMPLE_SUFFIX.test(name)) return false;
-  if (parts.slice(0, -1).some((d) => SECRET_DIRS.has(d.toLowerCase()))) return !name.endsWith('.pub');
+  if (name.endsWith('.pub')) return false; // 공개 키
+  // 자격 증명 폴더 안은 예시처럼 보이는 이름이라도 막는다.
+  if (parts.slice(0, -1).some((d) => SECRET_DIRS.has(d.toLowerCase()))) return true;
+  if (EXAMPLE_SUFFIX.test(name) || TYPE_DECL.test(name)) return false;
   if (ENV_FILE.test(name)) return true;
   if (SECRET_EXT.test(name)) return true;
   if (SECRET_NAMES.has(name)) return true;

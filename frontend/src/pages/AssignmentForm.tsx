@@ -73,8 +73,12 @@ function extOf(filename: string): string {
 
 // webkitRelativePath는 항상 "맨 처음 고른 폴더 이름/..."으로 시작해서, 파일마다 똑같은
 // 접두사가 반복돼 라벨 가독성만 떨어뜨린다 — 그 첫 세그먼트(고른 폴더 이름 자체)는 잘라낸다.
+function fullPath(f: File): string {
+  return (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+}
+
 function relPath(f: File): string {
-  const full = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+  const full = fullPath(f);
   const firstSlash = full.indexOf('/');
   return firstSlash === -1 ? full : full.slice(firstSlash + 1);
 }
@@ -388,10 +392,10 @@ export default function AssignmentForm({ mode }: Props) {
 
     const { kept: all, skipped: secretSkipped } = splitSecretFiles(
       Array.from(fileList).filter((f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && f.size > 0),
-      relPath,
+      fullPath, // 고른 폴더 자체가 .ssh·.aws 일 수 있으므로 잘라내지 않은 경로로 판정
     );
     if (all.length === 0) {
-      setAiError('폴더에서 파일을 찾지 못했습니다.');
+      setAiError(secretSkipped.length > 0 ? secretSkippedNote(secretSkipped) : '폴더에서 파일을 찾지 못했습니다.');
       return;
     }
 
@@ -810,7 +814,10 @@ export default function AssignmentForm({ mode }: Props) {
         <input
           type="file"
           multiple
-          onChange={(e) => setNewCodeFiles((prev) => [...prev, ...keepNonSecretFiles(e.target.files)])}
+          onChange={(e) => {
+            setNewCodeFiles((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
+            e.target.value = '';
+          }}
         />
         {existingCodeFiles.length > 0 && (
           <ul className="file-list file-list--editable">
@@ -955,7 +962,10 @@ export default function AssignmentForm({ mode }: Props) {
         <input
           type="file"
           multiple
-          onChange={(e) => setNewAttachments((prev) => [...prev, ...keepNonSecretFiles(e.target.files)])}
+          onChange={(e) => {
+            setNewAttachments((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
+            e.target.value = '';
+          }}
         />
         {existingAttachments.length > 0 && (
           <ul className="file-list file-list--editable">
@@ -1000,7 +1010,7 @@ export default function AssignmentForm({ mode }: Props) {
           multiple
           accept="image/*"
           onChange={(e) => {
-            if (e.target.files) setNewExecutionImages((prev) => [...prev, ...Array.from(e.target.files ?? [])]);
+            if (e.target.files) setNewExecutionImages((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
             e.target.value = '';
           }}
         />

@@ -26,5 +26,6 @@ __pycache__/
 !.env.*.sample
 !.env.*.template
 !.env.*.dist
+!*.d.ts
 *.pem
 *.key

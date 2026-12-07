@@ -45,6 +45,21 @@ test('비밀값이 들어 있을 수 있는 파일은 제외한다', () => {
     'terraform.tfstate',
     'terraform.tfstate.backup',
     'C:\\proj\\.env',
+    'id_rsa-work',
+    'id_ed25519-sk',
+    'prod.env.local',
+    'app.env.production',
+    '.dev.vars',
+    'token.json',
+    'token.pickle',
+    '.yarnrc.yml',
+    'auth.json',
+    'kubeconfig',
+    'kubeconfig.yaml',
+    'secrets.ini',
+    'secrets.properties',
+    '.ssh/id_rsa.dist',
+    '.aws/credentials.example',
   ]) {
     assert.equal(isSecretFile(p), true, p);
   }
@@ -68,6 +83,12 @@ test('예시 설정 파일과 일반 파일은 그대로 둔다', () => {
     'package.json',
     'notes/credentials-howto.md',
     'docker/config.json',
+    'id_rsa_github.pub',
+    'id_ed25519-work.pub',
+    'src/.env.d.ts',
+    'env.d.ts',
+    'src/config.env.js',
+    'app.env.ts',
   ]) {
     assert.equal(isSecretFile(p), false, p);
   }
