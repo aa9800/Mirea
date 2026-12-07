@@ -5,7 +5,7 @@ import { createAssignment, updateAssignment, fetchAssignment, fileUrl, analyzeCo
 import type { Assignment, CodeBlock, FileRef } from '../api/types';
 import TagInput from '../components/TagInput';
 import Lightbox from '../components/Lightbox';
-import { isSecretFile } from '../lib/secretFiles';
+import { splitSecretFiles } from '../lib/secretFiles';
 
 interface Props {
   mode: 'create' | 'edit';
@@ -87,6 +87,11 @@ function relPath(f: File): string {
 // nameOverride를 안 주면 f.name(폴더 경로 없는 파일명만)을 쓴다 — 폴더에서 읽은
 // 파일은 relPath(f)를 넘겨서 실제 업로드되는 파일 이름에도 폴더 구조가 남게 한다
 // (전에는 파일 내용만 옮기고 이름은 "eslint.config.mjs"처럼 경로 없이 밋밋해졌었다).
+// 비밀 파일로 보고 뺀 파일 이름을 알려 준다(.key 발표 자료 같은 오탐도 사용자가 알아챌 수 있게).
+function secretSkippedNote(names: string[]): string {
+  return `비밀값이 있을 수 있는 파일 ${names.length}개(${names.join(', ')})는 AI 전송·첨부·백업에서 제외했어요.`;
+}
+
 async function snapshotFile(f: File, nameOverride?: string): Promise<File> {
   try {
     const buf = await f.arrayBuffer();
@@ -370,13 +375,20 @@ export default function AssignmentForm({ mode }: Props) {
   // 자동 지정) + 코드 파일 첨부 양쪽에, 그 외 파일은 첨부파일에 자동으로 넣는다.
   // 읽을 수 있는 텍스트 내용은 모아서 한 번에 AI로 제목/설명/태그 등을 제안받는다.
   // node_modules/.git 같은 폴더는 건너뛰고, 파일이 너무 많으면 일부만 처리한다.
+  // 수동으로 고른 코드 파일·첨부파일에도 폴더 분석과 같은 비밀 파일 규칙을 적용한다.
+  function keepNonSecretFiles(list: FileList | null): File[] {
+    const { kept, skipped } = splitSecretFiles(Array.from(list ?? []), (f) => f.name);
+    if (skipped.length > 0) setAiNotice(secretSkippedNote(skipped));
+    return kept;
+  }
+
   async function handleAiAssistFolder(fileList: FileList) {
     setAiError(null);
     setAiNotice(null);
 
-    const secretSkipped = Array.from(fileList).filter((f) => isSecretFile(relPath(f))).length;
-    const all = Array.from(fileList).filter(
-      (f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && !isSecretFile(relPath(f)) && f.size > 0,
+    const { kept: all, skipped: secretSkipped } = splitSecretFiles(
+      Array.from(fileList).filter((f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && f.size > 0),
+      relPath,
     );
     if (all.length === 0) {
       setAiError('폴더에서 파일을 찾지 못했습니다.');
@@ -517,7 +529,7 @@ export default function AssignmentForm({ mode }: Props) {
       }
 
       const notes: string[] = [];
-      if (secretSkipped > 0) notes.push(`.env·키 같은 비밀 파일 ${secretSkipped}개는 AI 전송·첨부·백업에서 제외했어요.`);
+      if (secretSkipped.length > 0) notes.push(secretSkippedNote(secretSkipped));
       if (truncated > 0) notes.push(`파일이 많아 ${picked.length}개만 처리하고 ${truncated}개는 건너뛰었어요.`);
       if (textForAi.length === 0) notes.push('분석할 텍스트 내용을 찾지 못해 파일만 첨부했어요.');
       if (outputImageFiles.length > 0) notes.push(`노트북 실행 결과 이미지 ${outputImageFiles.length}개를 "실행 결과"에 추가했어요.`);
@@ -798,7 +810,7 @@ export default function AssignmentForm({ mode }: Props) {
         <input
           type="file"
           multiple
-          onChange={(e) => setNewCodeFiles((prev) => [...prev, ...Array.from(e.target.files ?? [])])}
+          onChange={(e) => setNewCodeFiles((prev) => [...prev, ...keepNonSecretFiles(e.target.files)])}
         />
         {existingCodeFiles.length > 0 && (
           <ul className="file-list file-list--editable">
@@ -943,7 +955,7 @@ export default function AssignmentForm({ mode }: Props) {
         <input
           type="file"
           multiple
-          onChange={(e) => setNewAttachments((prev) => [...prev, ...Array.from(e.target.files ?? [])])}
+          onChange={(e) => setNewAttachments((prev) => [...prev, ...keepNonSecretFiles(e.target.files)])}
         />
         {existingAttachments.length > 0 && (
           <ul className="file-list file-list--editable">
