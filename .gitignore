@@ -13,3 +13,12 @@ backend/.env
 # 과제로 올라오는 파이썬 코드 실행 시 생길 수 있는 캐시 파일
 __pycache__/
 *.pyc
+
+# git add -A 자동 백업이 비밀 파일을 올리지 않도록
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key

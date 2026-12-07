@@ -5,6 +5,7 @@ import { createAssignment, updateAssignment, fetchAssignment, fileUrl, analyzeCo
 import type { Assignment, CodeBlock, FileRef } from '../api/types';
 import TagInput from '../components/TagInput';
 import Lightbox from '../components/Lightbox';
+import { isSecretFile } from '../lib/secretFiles';
 
 interface Props {
   mode: 'create' | 'edit';
@@ -53,7 +54,7 @@ const CODE_EXT_LANGUAGE: Record<string, string> = {
   sql: 'sql',
 };
 // 코드 블록으로는 안 넣지만, 내용을 읽어서 AI 분석 참고 자료로는 쓸 수 있는 파일들.
-const TEXT_ONLY_EXT = /\.(md|txt|csv|ya?ml|xml|log|ini|cfg|env)$/i;
+const TEXT_ONLY_EXT = /\.(md|txt|csv|ya?ml|xml|log|ini|cfg)$/i;
 // node_modules류 자동 생성/의존성 폴더 — venv가 빠져있던 탓에 파이썬 프로젝트를 분석하면
 // 가상환경 안 수천 개 파일이 60개 제한을 다 잡아먹어서 정작 실제 코드가 하나도 못 들어간
 // 적이 있었다(실제로 겪음). 언어별로 흔한 것들을 최대한 포함해둔다.
@@ -373,8 +374,9 @@ export default function AssignmentForm({ mode }: Props) {
     setAiError(null);
     setAiNotice(null);
 
+    const secretSkipped = Array.from(fileList).filter((f) => isSecretFile(relPath(f))).length;
     const all = Array.from(fileList).filter(
-      (f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && f.size > 0,
+      (f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && !isSecretFile(relPath(f)) && f.size > 0,
     );
     if (all.length === 0) {
       setAiError('폴더에서 파일을 찾지 못했습니다.');
@@ -515,6 +517,7 @@ export default function AssignmentForm({ mode }: Props) {
       }
 
       const notes: string[] = [];
+      if (secretSkipped > 0) notes.push(`.env·키 같은 비밀 파일 ${secretSkipped}개는 AI 전송·첨부·백업에서 제외했어요.`);
       if (truncated > 0) notes.push(`파일이 많아 ${picked.length}개만 처리하고 ${truncated}개는 건너뛰었어요.`);
       if (textForAi.length === 0) notes.push('분석할 텍스트 내용을 찾지 못해 파일만 첨부했어요.');
       if (outputImageFiles.length > 0) notes.push(`노트북 실행 결과 이미지 ${outputImageFiles.length}개를 "실행 결과"에 추가했어요.`);
