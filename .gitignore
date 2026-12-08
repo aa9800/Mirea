@@ -18,6 +18,8 @@ __pycache__/
 # 폼에 들어오는 파일의 전체 규칙은 frontend/src/lib/secretFiles.ts 한 곳에 있다.
 .env
 .env.*
+*.env
+.envrc
 !.env.example
 !.env.sample
 !.env.template
@@ -26,6 +28,6 @@ __pycache__/
 !.env.*.sample
 !.env.*.template
 !.env.*.dist
-!*.d.ts
+!.env.d.ts
 *.pem
 *.key

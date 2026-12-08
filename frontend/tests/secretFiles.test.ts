@@ -60,6 +60,17 @@ test('비밀값이 들어 있을 수 있는 파일은 제외한다', () => {
     'secrets.properties',
     '.ssh/id_rsa.dist',
     '.aws/credentials.example',
+    ' .npmrc',
+    'proj/ .aws /config',
+    '.env ',
+    '.config/gh/hosts.yml',
+    '.dev.vars.production',
+    'prod.tfvars.json',
+    'prod.tfstate',
+    'prod.env.backup',
+    'credentials',
+    '.env.production.d.ts',
+    '.env.local.pub',
   ]) {
     assert.equal(isSecretFile(p), true, p);
   }
@@ -89,6 +100,9 @@ test('예시 설정 파일과 일반 파일은 그대로 둔다', () => {
     'env.d.ts',
     'src/config.env.js',
     'app.env.ts',
+    'vite.config.d.ts',
+    '.env.d.ts',
+    'gh/hosts.yml',
   ]) {
     assert.equal(isSecretFile(p), false, p);
   }

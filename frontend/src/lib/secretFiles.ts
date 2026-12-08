@@ -5,19 +5,21 @@
 // (.env.example처럼 예시임이 이름에 드러난 파일은 공유용이므로 그대로 둔다.)
 
 const EXAMPLE_SUFFIX = /\.(example|sample|template|dist)$/i;
-const ENV_FILE = /(^\.env(\..+)?$)|(\.env(\.(local|dev|development|prod|production|stage|staging|test|bak))?$)|(^\.envrc$)/i;
-const TYPE_DECL = /\.d\.ts$/i; // .env.d.ts 같은 타입 선언은 코드 파일
+const ENV_FILE = /(^\.env(\..+)?$)|(\.env(\.(local|dev|development|prod|production|stage|staging|test|bak|backup))?$)|(^\.envrc$)/i;
 const SECRET_EXT = /\.(pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx|ovpn|tfvars)$/i;
 const SECRET_NAME_PATTERNS = [
   /^id_(rsa|dsa|ecdsa|ed25519)([_-].+)?$/i, // SSH 개인 키(.pub 공개 키는 isSecretFile 에서 먼저 제외)
   /^secrets?\.(json|ya?ml|toml|ini|properties)$/i,
   /^kubeconfig(\.ya?ml)?$/i,
   /^token\.(json|pickle)$/i,
-  /^terraform\.tfstate(\..+)?$/i,
+  /\.tfstate(\..+)?$/i,
+  /\.tfvars\.json$/i,
+  /^\.dev\.vars(\..+)?$/i,
   /^client_secret.*\.json$/i,
   /firebase-adminsdk.*\.json$/i,
 ];
 const SECRET_NAMES = new Set([
+  'credentials', // ~/.aws/credentials 를 폴더 없이 고른 경우
   'credentials.json',
   'service-account.json',
   'serviceaccountkey.json',
@@ -29,25 +31,42 @@ const SECRET_NAMES = new Set([
   '.htpasswd',
   '.my.cnf',
   '.git-credentials',
-  '.dev.vars',
   '.yarnrc',
   '.yarnrc.yml',
   'auth.json',
 ]);
-// 이 폴더 아래 파일은 이름과 관계없이 자격 증명으로 본다(.pub 공개 키 제외).
+// 이 폴더 아래 파일은 이름과 관계없이 자격 증명으로 본다(SSH 공개 키 제외).
 const SECRET_DIRS = new Set(['.ssh', '.aws', '.kube', '.gnupg', '.docker']);
 
-export function isSecretFile(path: string): boolean {
-  const parts = path.split(/[/\\]/).filter(Boolean);
-  const name = (parts[parts.length - 1] ?? '').toLowerCase();
-  if (name.endsWith('.pub')) return false; // 공개 키
-  // 자격 증명 폴더 안은 예시처럼 보이는 이름이라도 막는다.
-  if (parts.slice(0, -1).some((d) => SECRET_DIRS.has(d.toLowerCase()))) return true;
-  if (EXAMPLE_SUFFIX.test(name) || TYPE_DECL.test(name)) return false;
+const SSH_PUBLIC_KEY = /^id_(rsa|dsa|ecdsa|ed25519)([_-].+)?\.pub$/i;
+
+function isSecretName(name: string): boolean {
+  if (EXAMPLE_SUFFIX.test(name)) return false;
   if (ENV_FILE.test(name)) return true;
   if (SECRET_EXT.test(name)) return true;
   if (SECRET_NAMES.has(name)) return true;
   return SECRET_NAME_PATTERNS.some((re) => re.test(name));
+}
+
+export function isSecretFile(path: string): boolean {
+  // 백엔드(sanitizeRelPath)와 같게 경로 구간의 앞뒤 공백을 지우고 판정한다.
+  // (그러지 않으면 " .npmrc" 가 여기를 통과한 뒤 저장 시 ".npmrc" 가 된다.)
+  const parts = path
+    .split(/[/\\]+/)
+    .map((seg) => seg.trim().toLowerCase())
+    .filter((seg) => seg && seg !== '.' && seg !== '..');
+  const name = parts[parts.length - 1] ?? '';
+  const dirs = parts.slice(0, -1);
+  if (SSH_PUBLIC_KEY.test(name)) return false; // SSH 공개 키
+  // 자격 증명 폴더 안은 예시처럼 보이는 이름이라도 막는다.
+  if (dirs.some((d) => SECRET_DIRS.has(d))) return true;
+  if (name === 'hosts.yml' && dirs.slice(-2).join('/') === '.config/gh') return true; // GitHub CLI 토큰
+  if (name.endsWith('.d.ts')) {
+    // 타입 선언은 코드 파일이다. 다만 .env.production.d.ts 처럼 비밀 이름에 붙인 경우는 막는다.
+    const stem = name.slice(0, -'.d.ts'.length);
+    return stem !== '.env' && stem !== 'env' && isSecretName(stem);
+  }
+  return isSecretName(name);
 }
 
 // 파일 목록을 남길 것과 제외할 것으로 나눈다. skipped에는 화면 안내용 경로(이름)를 담는다.

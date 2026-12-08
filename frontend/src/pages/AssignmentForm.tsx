@@ -241,6 +241,8 @@ export default function AssignmentForm({ mode }: Props) {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  // 비밀 파일 제외 안내는 AI 진행 메시지에 덮이거나 AI 실패로 사라지지 않게 따로 둔다.
+  const [secretNotice, setSecretNotice] = useState<string | null>(null);
 
   const [screenshotPath, setScreenshotPath] = useState('');
   const [screenshotLoading, setScreenshotLoading] = useState(false);
@@ -257,6 +259,7 @@ export default function AssignmentForm({ mode }: Props) {
     setNewCodeFiles([]);
     setNewExecutionImages([]);
     setNewSourceFiles([]);
+    setSecretNotice(null);
     setRemoveImages([]);
     setRemoveAttachments([]);
     setRemoveCodeFiles([]);
@@ -380,9 +383,9 @@ export default function AssignmentForm({ mode }: Props) {
   // 읽을 수 있는 텍스트 내용은 모아서 한 번에 AI로 제목/설명/태그 등을 제안받는다.
   // node_modules/.git 같은 폴더는 건너뛰고, 파일이 너무 많으면 일부만 처리한다.
   // 수동으로 고른 코드 파일·첨부파일에도 폴더 분석과 같은 비밀 파일 규칙을 적용한다.
-  function keepNonSecretFiles(list: FileList | null): File[] {
+  function keepNonSecretFiles(list: FileList | File[] | null): File[] {
     const { kept, skipped } = splitSecretFiles(Array.from(list ?? []), (f) => f.name);
-    if (skipped.length > 0) setAiNotice(secretSkippedNote(skipped));
+    setSecretNotice(skipped.length > 0 ? secretSkippedNote(skipped) : null);
     return kept;
   }
 
@@ -394,8 +397,9 @@ export default function AssignmentForm({ mode }: Props) {
       Array.from(fileList).filter((f) => !SKIP_DIR.test(relPath(f)) && !LOCKFILE_NAMES.has(f.name) && f.size > 0),
       fullPath, // 고른 폴더 자체가 .ssh·.aws 일 수 있으므로 잘라내지 않은 경로로 판정
     );
+    setSecretNotice(secretSkipped.length > 0 ? secretSkippedNote(secretSkipped) : null);
     if (all.length === 0) {
-      setAiError(secretSkipped.length > 0 ? secretSkippedNote(secretSkipped) : '폴더에서 파일을 찾지 못했습니다.');
+      setAiError('폴더에서 사용할 파일을 찾지 못했습니다.');
       return;
     }
 
@@ -533,7 +537,6 @@ export default function AssignmentForm({ mode }: Props) {
       }
 
       const notes: string[] = [];
-      if (secretSkipped.length > 0) notes.push(secretSkippedNote(secretSkipped));
       if (truncated > 0) notes.push(`파일이 많아 ${picked.length}개만 처리하고 ${truncated}개는 건너뛰었어요.`);
       if (textForAi.length === 0) notes.push('분석할 텍스트 내용을 찾지 못해 파일만 첨부했어요.');
       if (outputImageFiles.length > 0) notes.push(`노트북 실행 결과 이미지 ${outputImageFiles.length}개를 "실행 결과"에 추가했어요.`);
@@ -572,7 +575,7 @@ export default function AssignmentForm({ mode }: Props) {
   // 파일 선택 / 드래그앤드롭 / 클립보드 붙여넣기 — 세 가지 경로 모두 여기로 모여
   // 기존 목록 뒤에 이어붙인다 (이미지가 아닌 파일은 조용히 무시).
   function addImageFiles(files: FileList | File[]) {
-    const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    const imageFiles = keepNonSecretFiles(Array.from(files)).filter((f) => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
     setNewImages((prev) => [...prev, ...imageFiles]);
   }
@@ -738,6 +741,7 @@ export default function AssignmentForm({ mode }: Props) {
           자동으로 정리하고, 빈칸도 최대한 채워줘요.
         </span>
         {aiNotice && <p className="hint">{aiNotice}</p>}
+        {secretNotice && <p className="hint">{secretNotice}</p>}
         {aiError && <p className="error-text">{aiError}</p>}
       </div>
 
@@ -815,7 +819,8 @@ export default function AssignmentForm({ mode }: Props) {
           type="file"
           multiple
           onChange={(e) => {
-            setNewCodeFiles((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
+            const kept = keepNonSecretFiles(e.target.files);
+            setNewCodeFiles((prev) => [...prev, ...kept]);
             e.target.value = '';
           }}
         />
@@ -963,7 +968,8 @@ export default function AssignmentForm({ mode }: Props) {
           type="file"
           multiple
           onChange={(e) => {
-            setNewAttachments((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
+            const kept = keepNonSecretFiles(e.target.files);
+            setNewAttachments((prev) => [...prev, ...kept]);
             e.target.value = '';
           }}
         />
@@ -1010,7 +1016,8 @@ export default function AssignmentForm({ mode }: Props) {
           multiple
           accept="image/*"
           onChange={(e) => {
-            if (e.target.files) setNewExecutionImages((prev) => [...prev, ...keepNonSecretFiles(e.target.files)]);
+            const kept = keepNonSecretFiles(e.target.files);
+            if (kept.length) setNewExecutionImages((prev) => [...prev, ...kept]);
             e.target.value = '';
           }}
         />
