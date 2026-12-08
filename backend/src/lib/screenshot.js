@@ -231,8 +231,10 @@ function serveStaticDir(rootDir) {
         res.writeHead(200, { 'Content-Type': MIME_TYPES[path.extname(file.typePath).toLowerCase()] || 'application/octet-stream' });
         res.end(data);
       } catch (err) {
+        // 오류 내용(서버 파일 경로 포함)은 응답에 싣지 않고 로그에만 남긴다.
+        console.warn('[screenshot] static server error:', err && err.code ? err.code : err);
         res.writeHead(500);
-        res.end(String(err));
+        res.end('Internal error');
       }
     });
     server.on('error', reject);
@@ -549,6 +551,8 @@ async function captureFromDevServer(projectPath, devScript, puppeteer) {
     const nodeModulesPath = path.join(projectPath, 'node_modules');
     if (!fs.existsSync(nodeModulesPath)) {
       await runCommand(NPM_CMD, ['install'], projectPath, 5 * 60 * 1000, cleanups);
+      // 설치 그룹이 완전히 정리된 뒤에 개발 서버를 시작한다.
+      await Promise.all(cleanups.splice(0));
     }
 
     const routes = detectRoutes(projectPath);
