@@ -20,10 +20,14 @@ const NPM_CMD = 'npm';
 // 환경 변수는 호출할 때마다 만든다(모듈을 먼저 불러온 뒤 dotenv 가 읽혀도 맞게).
 // 백엔드 비밀값(AI 키 등)은 넘기지 않고 실행에 필요한 변수만 넘긴다(childEnv.js).
 const NO_COLOR_ENV = { NO_COLOR: '1', FORCE_COLOR: '0' };
+const IS_WIN = process.platform === 'win32';
 function spawnOpts() {
   return {
     windowsHide: true,
-    shell: process.platform === 'win32',
+    shell: IS_WIN,
+    // POSIX에서는 npm을 새 프로세스 그룹의 리더로 띄워야 killTree가 npm 아래의
+    // sh·node(실제 서버)까지 그룹째 끌 수 있다. 그룹 없이 띄우면 npm만 죽고 서버가 남는다.
+    detached: !IS_WIN,
     // Vite 등 대부분의 dev 서버는 색깔 출력을 켜두면 "http://localhost:5174/"의 포트
     // 숫자 앞뒤로 ANSI 이스케이프 코드를 끼워넣는다 — URL 정규식이 못 읽는 원인이 됐다.
     // NO_COLOR/FORCE_COLOR로 최대한 색을 끄고, 그래도 남는 코드는 아래 stripAnsi로 제거한다.
@@ -164,30 +168,62 @@ const MIME_TYPES = {
 // 빌드 도구/서버가 아예 없는 프로젝트를 위한 최소 정적 파일 서버. file://로 직접
 // 열면 최신 브라우저가 ES 모듈 스크립트(<script type="module">)를 CORS로 막아버려서
 // 화면이 반쯤 깨져 보일 수 있어, 진짜 http:// 로 서빙한다. 폴더 밖으로는 못 나가게 막는다.
+
+// 두 인자 모두 realpath 로 구한 실제 경로여야 한다. 문자열 접두사 비교는 /tmp/proj 와
+// /tmp/proj-secret 를 구분하지 못해서 path.relative 로 판정한다.
+function isInsideRoot(rootReal, targetReal) {
+  const rel = path.relative(rootReal, targetReal);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+// 요청 경로를 실제 파일 경로로 바꾼다. 심볼릭 링크를 따라간 실제 위치가 루트 밖이면
+// FORBIDDEN, 파일이 없으면 null.
+const FORBIDDEN = Symbol('forbidden');
+async function resolveStaticFile(rootReal, urlPath) {
+  const realOf = async (p) => {
+    try {
+      return await fs.promises.realpath(p);
+    } catch {
+      return null;
+    }
+  };
+  let real = await realOf(path.join(rootReal, urlPath));
+  if (!real) return null;
+  if (!isInsideRoot(rootReal, real)) return FORBIDDEN;
+  if ((await fs.promises.stat(real)).isDirectory()) {
+    real = await realOf(path.join(real, 'index.html'));
+    if (!real) return null;
+    if (!isInsideRoot(rootReal, real)) return FORBIDDEN;
+  }
+  return real;
+}
+
 function serveStaticDir(rootDir) {
   return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    let rootReal;
+    try {
+      rootReal = fs.realpathSync(rootDir);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const server = http.createServer(async (req, res) => {
       try {
         const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-        const target = path.normalize(path.join(rootDir, urlPath));
-        if (!target.startsWith(path.normalize(rootDir))) {
+        const filePath = await resolveStaticFile(rootReal, urlPath);
+        if (filePath === FORBIDDEN) {
           res.writeHead(403);
           res.end('Forbidden');
           return;
         }
-        let filePath = target;
-        if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-          filePath = path.join(filePath, 'index.html');
+        const data = filePath && (await fs.promises.readFile(filePath).catch(() => null));
+        if (!data) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
         }
-        fs.readFile(filePath, (err, data) => {
-          if (err) {
-            res.writeHead(404);
-            res.end('Not found');
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
-          res.end(data);
-        });
+        res.writeHead(200, { 'Content-Type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
+        res.end(data);
       } catch (err) {
         res.writeHead(500);
         res.end(String(err));
@@ -215,33 +251,90 @@ async function shootPages(page, baseUrl, pagePaths) {
   return shots;
 }
 
-function killTree(pid) {
-  if (!pid) return;
-  if (process.platform === 'win32') {
-    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, env: buildChildEnv() }, () => {});
-  } else {
+// POSIX에서 자식은 별도 프로세스 그룹이라 터미널의 Ctrl+C(SIGINT)가 닿지 않는다.
+// 그래서 살아 있는 그룹을 기억해 두었다가 백엔드가 꺼질 때 같이 끈다.
+const liveGroups = new Set();
+const EXIT_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+function killLiveGroupsNow() {
+  for (const pgid of liveGroups) {
     try {
-      process.kill(-pid, 'SIGKILL');
+      process.kill(-pgid, 'SIGKILL');
     } catch {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // 이미 종료된 경우 등 — 무시
-      }
+      // 이미 종료됨
     }
   }
 }
 
+function onExitSignal(signal) {
+  killLiveGroupsNow();
+  liveGroups.clear();
+  setExitHandlers(false);
+  // 기본 동작(종료)을 그대로 따르도록 같은 신호를 다시 보낸다.
+  process.kill(process.pid, signal);
+}
+
+function setExitHandlers(on) {
+  const method = on ? 'on' : 'removeListener';
+  process[method]('exit', killLiveGroupsNow);
+  for (const s of EXIT_SIGNALS) process[method](s, onExitSignal);
+}
+
+function trackGroup(child) {
+  if (IS_WIN || !child.pid) return;
+  liveGroups.add(child.pid);
+  if (liveGroups.size === 1) setExitHandlers(true);
+}
+
+function groupAlive(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const KILL_WAIT_MS = 5000;
+
+// 자식 프로세스 트리를 끈다. POSIX에서는 그룹 전체에 SIGKILL을 보내고 그룹이 사라질
+// 때까지(최대 KILL_WAIT_MS) 기다린다. Windows는 taskkill /T /F로 끄고 기다리지 않는다.
+async function killTree(pid) {
+  if (!pid) return;
+  if (IS_WIN) {
+    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, env: buildChildEnv() }, () => {});
+    return;
+  }
+  const deadline = Date.now() + KILL_WAIT_MS;
+  while (groupAlive(pid) && Date.now() < deadline) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      // 그 사이에 종료됨
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  if (groupAlive(pid)) return; // 못 끈 그룹은 백엔드 종료 때 한 번 더 시도한다.
+  liveGroups.delete(pid);
+  if (liveGroups.size === 0) setExitHandlers(false);
+}
+
+function spawnChild(cmd, args, cwd) {
+  const child = spawn(cmd, args, { cwd, ...spawnOpts() });
+  trackGroup(child);
+  return child;
+}
+
 function runCommand(cmd, args, cwd, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, ...spawnOpts() });
+    const child = spawnChild(cmd, args, cwd);
     let stderr = '';
     let settled = false;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      killTree(child.pid);
-      reject(new Error(`${cmd} ${args.join(' ')} 실행이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않았습니다.`));
+      killTree(child.pid).then(() =>
+        reject(new Error(`${cmd} ${args.join(' ')} 실행이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않았습니다.`)));
     }, timeoutMs);
     child.stderr?.on('data', (d) => {
       stderr += stripAnsi(d.toString());
@@ -250,14 +343,17 @@ function runCommand(cmd, args, cwd, timeoutMs) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(err);
+      killTree(child.pid).then(() => reject(err));
     });
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(`${cmd} ${args.join(' ')} 실패 (exit ${code}): ${stderr.slice(-500)}`));
+      // 정상 종료여도 그룹에 남은 프로세스가 있으면 같이 끈다.
+      killTree(child.pid).then(() => {
+        if (code === 0) resolve();
+        else reject(new Error(`${cmd} ${args.join(' ')} 실패 (exit ${code}): ${stderr.slice(-500)}`));
+      });
     });
   });
 }
@@ -269,7 +365,7 @@ function runCommand(cmd, args, cwd, timeoutMs) {
 // 쪽이 훨씬 안전하다.
 function startDevServerAndWaitForUrl(projectPath, script, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const child = spawn(NPM_CMD, ['run', script], { cwd: projectPath, ...spawnOpts() });
+    const child = spawnChild(NPM_CMD, ['run', script], projectPath);
     let buffer = '';
     let settled = false;
     let candidateUrl = null;
@@ -278,12 +374,12 @@ function startDevServerAndWaitForUrl(projectPath, script, timeoutMs) {
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      killTree(child.pid);
-      reject(
-        new Error(
-          `개발 서버가 ${Math.round(timeoutMs / 1000)}초 안에 시작하지 않았습니다.\n---\n${buffer.slice(-1000)}`,
-        ),
-      );
+      killTree(child.pid).then(() =>
+        reject(
+          new Error(
+            `개발 서버가 ${Math.round(timeoutMs / 1000)}초 안에 시작하지 않았습니다.\n---\n${buffer.slice(-1000)}`,
+          ),
+        ));
     }, timeoutMs);
 
     function finalize(url) {
@@ -326,13 +422,14 @@ function startDevServerAndWaitForUrl(projectPath, script, timeoutMs) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(err);
+      killTree(child.pid).then(() => reject(err));
     });
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new Error(`개발 서버 프로세스가 예상보다 일찍 종료됐습니다 (exit ${code}).\n${buffer.slice(-1000)}`));
+      killTree(child.pid).then(() =>
+        reject(new Error(`개발 서버 프로세스가 예상보다 일찍 종료됐습니다 (exit ${code}).\n${buffer.slice(-1000)}`)));
     });
   });
 }
@@ -431,7 +528,7 @@ async function captureFromDevServer(projectPath, devScript, puppeteer) {
       await browser.close();
     }
   } finally {
-    killTree(child.pid);
+    await killTree(child.pid);
   }
 }
 
@@ -489,4 +586,4 @@ async function captureDevServerScreenshot(projectPath) {
   return captureFromStaticFiles(projectPath, htmlFiles, puppeteer);
 }
 
-module.exports = { captureDevServerScreenshot };
+module.exports = { captureDevServerScreenshot, serveStaticDir, isInsideRoot };
