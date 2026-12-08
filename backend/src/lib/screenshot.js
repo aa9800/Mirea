@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { spawn, exec } = require('child_process');
+const { buildChildEnv } = require('./childEnv');
 
 // 로컬 프로젝트 폴더를 실제로 실행해서(npm install → npm run dev/start) 화면을
 // 헤드리스 브라우저로 스크린샷 찍는다. 브라우저의 폴더 선택(webkitdirectory)은
@@ -22,7 +23,8 @@ const SPAWN_OPTS = {
   // Vite 등 대부분의 dev 서버는 색깔 출력을 켜두면 "http://localhost:5174/"의 포트
   // 숫자 앞뒤로 ANSI 이스케이프 코드를 끼워넣는다 — URL 정규식이 못 읽는 원인이 됐다.
   // NO_COLOR/FORCE_COLOR로 최대한 색을 끄고, 그래도 남는 코드는 아래 stripAnsi로 제거한다.
-  env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+  // 백엔드 비밀값(AI 키 등)은 넘기지 않고 실행에 필요한 변수만 넘긴다(childEnv.js).
+  env: buildChildEnv(),
 };
 
 // eslint-disable-next-line no-control-regex
