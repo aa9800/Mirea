@@ -391,6 +391,11 @@ function resolveWebProjectRoot(projectPath) {
   return null;
 }
 
+// 개발 서버·정적 파일 촬영이 같은 브라우저 시작 정책을 쓴다(백엔드 비밀값 미전달).
+function launchBrowser(puppeteer) {
+  return puppeteer.launch({ headless: true, env: buildChildEnv() });
+}
+
 function loadPuppeteer() {
   try {
     // eslint-disable-next-line global-require
@@ -417,7 +422,7 @@ async function captureFromDevServer(projectPath, devScript, puppeteer) {
     // SPA가 JS로 화면을 마저 그릴 시간을 조금 더 준다.
     await new Promise((r) => setTimeout(r, 2000));
 
-    const browser = await puppeteer.launch({ headless: true, env: buildChildEnv() });
+    const browser = await launchBrowser(puppeteer);
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });
@@ -439,7 +444,7 @@ async function captureFromStaticFiles(projectPath, htmlFiles, puppeteer) {
   const pagePaths = htmlFiles.map((f) => '/' + path.relative(projectPath, f).replace(/\\/g, '/'));
 
   try {
-    const browser = await puppeteer.launch({ headless: true, env: buildChildEnv() });
+    const browser = await launchBrowser(puppeteer);
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });

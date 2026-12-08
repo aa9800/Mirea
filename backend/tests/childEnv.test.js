@@ -76,11 +76,14 @@ test('npm_config 는 명시한 비인증 설정만 넘긴다', () => {
   assert.equal(env.npm_config_cafile, '/ca.pem');
 });
 
-test('설치·빌드·버전 관리자에 필요한 변수와 공개용 프런트엔드 변수는 넘긴다', () => {
+test('설치·빌드·버전 관리자에 필요한 변수와 npm 동작 설정은 넘긴다', () => {
   const names = ['NODE_OPTIONS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_USE_SYSTEM_CA', 'NODE_GYP_FORCE_PYTHON',
     'PROCESSOR_ARCHITEW6432', 'ALLUSERSPROFILE', 'PUBLIC', 'COMPUTERNAME', 'INCLUDE', 'LIB', 'LD_LIBRARY_PATH',
     'VOLTA_HOME', 'NVM_DIR', 'NVM_HOME', 'NVM_SYMLINK', 'FNM_DIR', 'ASDF_DIR', 'ASDF_DATA_DIR', 'MISE_DATA_DIR',
-    'VITE_API_URL', 'NEXT_PUBLIC_API_URL', 'REACT_APP_API_URL'];
+    'LC_ADDRESS', 'LC_PAPER', 'LC_TELEPHONE', 'LC_MEASUREMENT', 'LC_NAME', 'LC_IDENTIFICATION',
+    'PUPPETEER_SKIP_DOWNLOAD', 'PUPPETEER_CACHE_DIR', 'BROWSER',
+    'npm_config_ignore_scripts', 'npm_config_legacy_peer_deps', 'npm_config_offline', 'npm_config_prefer_offline',
+    'npm_config_package_lock', 'npm_config_script_shell'];
   const env = buildChildEnv(Object.fromEntries(names.map((n) => [n, 'v'])));
   for (const n of names) assert.equal(env[n], 'v', n);
 });
@@ -96,4 +99,14 @@ test('추가 변수는 부모 값을 덮어쓴다', () => {
   assert.equal(env.NO_COLOR, '1');
   assert.equal(env.FORCE_COLOR, '0');
   assert.equal(env.PATH, '/p');
+});
+
+test('프런트엔드 접두사 변수는 비밀일 수 있으므로 넘기지 않는다', () => {
+  const env = buildChildEnv({ VITE_GEMINI_API_KEY: 'x', NEXT_PUBLIC_SECRET: 'y', REACT_APP_AUTH_TOKEN: 'z' });
+  assert.deepEqual(env, {});
+});
+
+test('자격 증명이 들어 있는 레지스트리 주소는 넘기지 않는다', () => {
+  assert.equal(buildChildEnv({ npm_config_registry: 'https://user:pass@npm.example.com/' }).npm_config_registry, undefined);
+  assert.equal(buildChildEnv({ npm_config_registry: 'https://npm.example.com/' }).npm_config_registry, 'https://npm.example.com/');
 });
