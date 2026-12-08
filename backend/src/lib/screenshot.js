@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn, exec } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { buildChildEnv } = require('./childEnv');
 
 // 로컬 프로젝트 폴더를 실제로 실행해서(npm install → npm run dev/start) 화면을
@@ -17,15 +17,19 @@ const NPM_CMD = 'npm';
 // Windows에서는 .cmd 스크립트(npm.cmd)를 shell:true 없이 직접 spawn하면 Node 보안
 // 정책상 EINVAL로 막힌다 (ant CLI 때 같은 문제를 겪었다). 여기서 shell을 타는 인자는
 // 'install'/'run'/'dev'/'start' 같은 고정 문자열뿐이라(사용자 입력이 안 섞임) 안전하다.
-const SPAWN_OPTS = {
-  windowsHide: true,
-  shell: process.platform === 'win32',
-  // Vite 등 대부분의 dev 서버는 색깔 출력을 켜두면 "http://localhost:5174/"의 포트
-  // 숫자 앞뒤로 ANSI 이스케이프 코드를 끼워넣는다 — URL 정규식이 못 읽는 원인이 됐다.
-  // NO_COLOR/FORCE_COLOR로 최대한 색을 끄고, 그래도 남는 코드는 아래 stripAnsi로 제거한다.
-  // 백엔드 비밀값(AI 키 등)은 넘기지 않고 실행에 필요한 변수만 넘긴다(childEnv.js).
-  env: buildChildEnv(),
-};
+// 환경 변수는 호출할 때마다 만든다(모듈을 먼저 불러온 뒤 dotenv 가 읽혀도 맞게).
+// 백엔드 비밀값(AI 키 등)은 넘기지 않고 실행에 필요한 변수만 넘긴다(childEnv.js).
+const NO_COLOR_ENV = { NO_COLOR: '1', FORCE_COLOR: '0' };
+function spawnOpts() {
+  return {
+    windowsHide: true,
+    shell: process.platform === 'win32',
+    // Vite 등 대부분의 dev 서버는 색깔 출력을 켜두면 "http://localhost:5174/"의 포트
+    // 숫자 앞뒤로 ANSI 이스케이프 코드를 끼워넣는다 — URL 정규식이 못 읽는 원인이 됐다.
+    // NO_COLOR/FORCE_COLOR로 최대한 색을 끄고, 그래도 남는 코드는 아래 stripAnsi로 제거한다.
+    env: buildChildEnv(process.env, NO_COLOR_ENV),
+  };
+}
 
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b\[[0-9;]*[a-zA-Z]/g;
@@ -214,7 +218,7 @@ async function shootPages(page, baseUrl, pagePaths) {
 function killTree(pid) {
   if (!pid) return;
   if (process.platform === 'win32') {
-    exec(`taskkill /pid ${pid} /T /F`, () => {});
+    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, env: buildChildEnv() }, () => {});
   } else {
     try {
       process.kill(-pid, 'SIGKILL');
@@ -230,7 +234,7 @@ function killTree(pid) {
 
 function runCommand(cmd, args, cwd, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, ...SPAWN_OPTS });
+    const child = spawn(cmd, args, { cwd, ...spawnOpts() });
     let stderr = '';
     let settled = false;
     const timer = setTimeout(() => {
@@ -265,7 +269,7 @@ function runCommand(cmd, args, cwd, timeoutMs) {
 // 쪽이 훨씬 안전하다.
 function startDevServerAndWaitForUrl(projectPath, script, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const child = spawn(NPM_CMD, ['run', script], { cwd: projectPath, ...SPAWN_OPTS });
+    const child = spawn(NPM_CMD, ['run', script], { cwd: projectPath, ...spawnOpts() });
     let buffer = '';
     let settled = false;
     let candidateUrl = null;
@@ -413,7 +417,7 @@ async function captureFromDevServer(projectPath, devScript, puppeteer) {
     // SPA가 JS로 화면을 마저 그릴 시간을 조금 더 준다.
     await new Promise((r) => setTimeout(r, 2000));
 
-    const browser = await puppeteer.launch({ headless: true });
+    const browser = await puppeteer.launch({ headless: true, env: buildChildEnv() });
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });
@@ -435,7 +439,7 @@ async function captureFromStaticFiles(projectPath, htmlFiles, puppeteer) {
   const pagePaths = htmlFiles.map((f) => '/' + path.relative(projectPath, f).replace(/\\/g, '/'));
 
   try {
-    const browser = await puppeteer.launch({ headless: true });
+    const browser = await puppeteer.launch({ headless: true, env: buildChildEnv() });
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });

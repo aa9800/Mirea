@@ -1,4 +1,4 @@
-// 실행: cd backend && npm test  (= node --test tests/childEnv.test.js)
+// 실행: cd backend && npm test  (= node --test "tests/**/*.test.js")
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildChildEnv } = require('../src/lib/childEnv');
@@ -28,7 +28,7 @@ test('AI 키·토큰·기타 백엔드 변수는 넘기지 않는다', () => {
   }
 });
 
-test('npm과 dev 서버 실행에 필요한 변수는 넘기고 색 출력은 끈다', () => {
+test('npm과 dev 서버 실행에 필요한 변수는 넘긴다', () => {
   const env = buildChildEnv(parent);
   assert.equal(env.PATH, '/usr/bin');
   assert.equal(env.HOME, '/home/u');
@@ -37,8 +37,6 @@ test('npm과 dev 서버 실행에 필요한 변수는 넘기고 색 출력은 �
   assert.equal(env.TMPDIR, '/tmp');
   assert.equal(env.HTTPS_PROXY, 'http://proxy:8080');
   assert.equal(env.npm_config_cache, '/home/u/.npm');
-  assert.equal(env.NO_COLOR, '1');
-  assert.equal(env.FORCE_COLOR, '0');
 });
 
 test('Windows 변수는 대소문자와 관계없이 원래 이름 그대로 넘긴다', () => {
@@ -56,5 +54,46 @@ test('Windows 변수는 대소문자와 관계없이 원래 이름 그대로 넘
 
 test('npm_config 중 인증 값은 넘기지 않는다', () => {
   const env = buildChildEnv({ npm_config__authToken: 'x', 'npm_config_//registry.npmjs.org/:_authToken': 'y', NPM_TOKEN: 'z', npm_config_registry: 'r' });
-  assert.deepEqual(Object.keys(env).filter((k) => !['NO_COLOR', 'FORCE_COLOR'].includes(k)), ['npm_config_registry']);
+  assert.deepEqual(Object.keys(env), ['npm_config_registry']);
+});
+
+test('npm_config 는 명시한 비인증 설정만 넘긴다', () => {
+  const env = buildChildEnv({
+    npm_config_key: 'tls-private-key',
+    npm_config_cert: 'tls-cert',
+    npm_config_otp: '123456',
+    npm_config_api_key: 'k',
+    npm_config_cache: '/c',
+    npm_config_registry: 'r',
+    npm_config_cafile: '/ca.pem',
+  });
+  assert.equal(env.npm_config_key, undefined);
+  assert.equal(env.npm_config_cert, undefined);
+  assert.equal(env.npm_config_otp, undefined);
+  assert.equal(env.npm_config_api_key, undefined);
+  assert.equal(env.npm_config_cache, '/c');
+  assert.equal(env.npm_config_registry, 'r');
+  assert.equal(env.npm_config_cafile, '/ca.pem');
+});
+
+test('설치·빌드·버전 관리자에 필요한 변수와 공개용 프런트엔드 변수는 넘긴다', () => {
+  const names = ['NODE_OPTIONS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_USE_SYSTEM_CA', 'NODE_GYP_FORCE_PYTHON',
+    'PROCESSOR_ARCHITEW6432', 'ALLUSERSPROFILE', 'PUBLIC', 'COMPUTERNAME', 'INCLUDE', 'LIB', 'LD_LIBRARY_PATH',
+    'VOLTA_HOME', 'NVM_DIR', 'NVM_HOME', 'NVM_SYMLINK', 'FNM_DIR', 'ASDF_DIR', 'ASDF_DATA_DIR', 'MISE_DATA_DIR',
+    'VITE_API_URL', 'NEXT_PUBLIC_API_URL', 'REACT_APP_API_URL'];
+  const env = buildChildEnv(Object.fromEntries(names.map((n) => [n, 'v'])));
+  for (const n of names) assert.equal(env[n], 'v', n);
+});
+
+test('LC_ 는 로캘 변수 이름만 허용한다', () => {
+  const env = buildChildEnv({ LC_CTYPE: 'C', LC_SECRET_THING: 'x' });
+  assert.equal(env.LC_CTYPE, 'C');
+  assert.equal(env.LC_SECRET_THING, undefined);
+});
+
+test('추가 변수는 부모 값을 덮어쓴다', () => {
+  const env = buildChildEnv({ NO_COLOR: '0', FORCE_COLOR: '1', PATH: '/p' }, { NO_COLOR: '1', FORCE_COLOR: '0' });
+  assert.equal(env.NO_COLOR, '1');
+  assert.equal(env.FORCE_COLOR, '0');
+  assert.equal(env.PATH, '/p');
 });
