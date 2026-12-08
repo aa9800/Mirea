@@ -89,6 +89,7 @@ Open `http://localhost:5173`. Requests to `/api` and `/files` are proxied to the
 
 - **Puppeteer download size**: `npm install` in `backend/` downloads Chromium for Puppeteer (roughly 150–300 MB).
 - **AI auto-fill credentials**: The backend checks for `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or a local Anthropic auth profile (profile detection only checks whether files exist in the credentials directory; standalone API authentication with the profile alone is unverified). Without any of these configured, the AI buttons still appear in the form; clicking "AI auto-fill" on an empty form prompts for code/file input first, and submitting content to the backend returns a configuration error. All AI outputs are drafts only and require manual review and saving.
+- **Screenshot cleanup edge cases**: After a capture the backend stops the dev server's process group (POSIX) or runs `taskkill /T /F` (Windows). Processes that move to a new session, a group that will not exit within 5 seconds (only a warning is logged), and a folder swapped for a symlink in the instant between the static server's path check and read are not handled. The Windows path has no automated test.
 - **Not implemented (design only)**: While the dashboard already shows total assignment count and per-subject counts/ratios, extended statistics (per-tag/monthly counts, favorite ratio, `/api/stats` charts), version history, random review, per-subject learning logs, and code change history are documented in [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) as future ideas only.
 
 ---
